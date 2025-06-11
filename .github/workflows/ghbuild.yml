@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TX_SERVER: ${{ inputs.TX_SERVER }} # Set from workflow input, not secrets
+      TX_SERVER: ${{ inputs.TX_SERVER }}
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
@@ -99,18 +99,19 @@ jobs:
           entrypoint: /bin/sh
           args: -c "mkdir -p /var/lib/.fhir && chown $(id -u):$(id -g) /var/lib/.fhir"
 
+      - name: Set TX_ARG variable
+        run: |
+          if [ -z "${TX_SERVER}" ]; then
+            echo 'TX_ARG=""' >> $GITHUB_ENV
+          else
+            echo "TX_ARG=-tx ${TX_SERVER}" >> $GITHUB_ENV
+          fi
+
       - name: Run the IG publisher
         uses: docker://hl7fhir/ig-publisher-base:latest
         with:
           # Run the publisher - don't run the batch script but run the line directly
-          args: |
-            sh -c '
-              TX_ARG="";
-              if [ -n "${TX_SERVER}" ]; then
-                TX_ARG="-tx ${TX_SERVER}";
-              fi
-              java -Xmx6g -jar ./input-cache/publisher.jar publisher -ig . -repo https://github.com/${{github.repository}}/tree/${{github.ref_name}} -package-cache-folder ./fhir-package-cache $TX_ARG
-            '
+          args:  java -Xmx6g -jar ./input-cache/publisher.jar publisher -ig . -repo https://github.com/${{github.repository}}/tree/${{github.ref_name}} -package-cache-folder ./fhir-package-cache ${{ env.TX_ARG }}
 
       # Additional step to upload qa.json as an artifact
       - name: Upload qa.json artifact
